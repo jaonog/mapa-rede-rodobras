@@ -1,0 +1,387 @@
+{
+  "unidades": [
+    {
+      "nome": "Balsas",
+      "ordem": 1,
+      "id": "balsas"
+    },
+    {
+      "nome": "Dourados",
+      "ordem": 2,
+      "id": "dourados"
+    },
+    {
+      "nome": "Mutum",
+      "ordem": 3,
+      "id": "mutum"
+    },
+    {
+      "nome": "Sidrolândia",
+      "ordem": 4,
+      "id": "sidrolandia"
+    },
+    {
+      "nome": "Sinop",
+      "ordem": 5,
+      "id": "sinop"
+    }
+  ],
+  "plantas": [
+    {
+      "h": 680,
+      "nome": "Bloco Administrativo",
+      "ordem": 1,
+      "unidadeId": "balsas",
+      "w": 1234,
+      "id": "bloco-adm",
+      "arquivo": "seed/plantas/bloco-adm.png"
+    },
+    {
+      "h": 456,
+      "nome": "Bloco Depósito",
+      "ordem": 4,
+      "unidadeId": "balsas",
+      "w": 1362,
+      "id": "bloco-deposito",
+      "arquivo": "seed/plantas/bloco-deposito.png"
+    },
+    {
+      "h": 403,
+      "nome": "Pista Leve",
+      "ordem": 2,
+      "unidadeId": "balsas",
+      "w": 994,
+      "id": "pista-leve",
+      "arquivo": "seed/plantas/pista-leve.png"
+    },
+    {
+      "h": 690,
+      "nome": "Pista Pesada",
+      "ordem": 3,
+      "unidadeId": "balsas",
+      "w": 1410,
+      "id": "pista-pesada",
+      "arquivo": "seed/plantas/pista-pesada.png"
+    }
+  ],
+  "pontos": [
+    {
+      "atualizadoEm": "2026-10-01T11:18:57.115Z",
+      "categoria": "rack",
+      "descricao": "Sala principal de infraestrutura com 3 racks.",
+      "equipamentos": [
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch das câmeras",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch PoE",
+              "u": ""
+            },
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Gravador",
+              "obs": "",
+              "portas": "",
+              "tipo": "NVR/DVR",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack CFTV",
+          "obs": "",
+          "tipo": "Rack"
+        },
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch Core",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack Switch Core",
+          "obs": "",
+          "tipo": "Rack"
+        },
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "10.220.16.8",
+              "modelo": "",
+              "nome": "Servidor",
+              "obs": "",
+              "portas": "",
+              "tipo": "Servidor",
+              "u": ""
+            },
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Storage",
+              "obs": "",
+              "portas": "",
+              "tipo": "Storage",
+              "u": ""
+            },
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack Servidor e Storage",
+          "obs": "",
+          "tipo": "Rack"
+        }
+      ],
+      "fotos": [],
+      "local": "46 - CPD (16,10 m²)",
+      "plantaId": "bloco-adm",
+      "titulo": "CPD",
+      "x": 360,
+      "y": 300,
+      "id": "cpd"
+    },
+    {
+      "atualizadoEm": "2026-10-01T11:26:00.983Z",
+      "categoria": "rack",
+      "descricao": "Posição aproximada: use “Mover pinos” para ajustar.",
+      "equipamentos": [
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch câmeras / AP",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch PoE",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack Pista Leve",
+          "obs": "",
+          "tipo": "Rack"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Access Point",
+          "obs": "",
+          "portas": "",
+          "tipo": "Access Point"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Computador do caixa",
+          "obs": "",
+          "portas": "",
+          "tipo": "Ponto de rede"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Impressora do caixa",
+          "obs": "",
+          "portas": "",
+          "tipo": "Ponto de rede"
+        }
+      ],
+      "fotos": [],
+      "local": "Posto de veículos leves",
+      "plantaId": "pista-leve",
+      "titulo": "Rack Pista Leve",
+      "x": 572,
+      "y": 186,
+      "id": "pista-leve-rack"
+    },
+    {
+      "atualizadoEm": "2026-10-01T11:09:46.858Z",
+      "categoria": "rack",
+      "descricao": "Posição aproximada: use “Mover pinos” para ajustar.",
+      "equipamentos": [
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch câmeras / AP",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch PoE",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack Pista Pesada 01",
+          "obs": "",
+          "tipo": "Rack"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Access Point",
+          "obs": "",
+          "portas": "",
+          "tipo": "Access Point"
+        }
+      ],
+      "fotos": [],
+      "local": "Posto de diesel",
+      "plantaId": "pista-pesada",
+      "titulo": "Rack Pista Pesada 01",
+      "x": 522,
+      "y": 305,
+      "id": "pista-pesada-rack-01"
+    },
+    {
+      "atualizadoEm": "2026-10-01T11:04:54.655Z",
+      "categoria": "rack",
+      "descricao": "Posição aproximada: use “Mover pinos” para ajustar.",
+      "equipamentos": [
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Switch câmeras / AP",
+              "obs": "",
+              "portas": "",
+              "tipo": "Switch PoE",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack Pista Pesada 02",
+          "obs": "",
+          "tipo": "Rack"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Access Point",
+          "obs": "",
+          "portas": "",
+          "tipo": "Access Point"
+        }
+      ],
+      "fotos": [],
+      "local": "Posto de diesel",
+      "plantaId": "pista-pesada",
+      "titulo": "Rack Pista Pesada 02",
+      "x": 827,
+      "y": 199,
+      "id": "pista-pesada-rack-02"
+    },
+    {
+      "atualizadoEm": "2026-10-01T11:25:10.366Z",
+      "categoria": "concentrador",
+      "descricao": "Na planta aparece como Sala EPI.",
+      "equipamentos": [
+        {
+          "altura": "",
+          "itens": [
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Concentador pista pesada",
+              "obs": "",
+              "portas": "",
+              "tipo": "Concentrador",
+              "u": ""
+            },
+            {
+              "ip": "",
+              "modelo": "",
+              "nome": "Concentador pista pesada",
+              "obs": "",
+              "portas": "",
+              "tipo": "Concentrador",
+              "u": ""
+            }
+          ],
+          "modelo": "",
+          "nome": "Rack concentrador de bombas",
+          "obs": "",
+          "tipo": "Rack"
+        }
+      ],
+      "fotos": [],
+      "local": "Sala de análise",
+      "plantaId": "bloco-adm",
+      "titulo": "Sala de Análise",
+      "x": 981,
+      "y": 238,
+      "id": "sala-analise"
+    },
+    {
+      "atualizadoEm": "2026-10-01T11:05:44.920Z",
+      "categoria": "switch",
+      "descricao": "Atende câmeras, AP e a estação do estoquista.",
+      "equipamentos": [
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Switch câmeras / AP / estoque",
+          "obs": "",
+          "portas": "",
+          "tipo": "Switch"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Access Point",
+          "obs": "",
+          "portas": "",
+          "tipo": "Access Point"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Computador do estoquista",
+          "obs": "",
+          "portas": "",
+          "tipo": "Ponto de rede"
+        },
+        {
+          "ip": "",
+          "modelo": "",
+          "nome": "Impressora do estoquista",
+          "obs": "",
+          "portas": "",
+          "tipo": "Ponto de rede"
+        }
+      ],
+      "fotos": [],
+      "local": "102 - Sala Descanso (21,67 m²)",
+      "plantaId": "bloco-deposito",
+      "titulo": "Sala de Descanso",
+      "x": 728,
+      "y": 259,
+      "id": "sala-descanso"
+    }
+  ]
+}

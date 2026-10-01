@@ -1,0 +1,15 @@
+{
+  "name": "mapa-rede-rodobras",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mapa interativo da infraestrutura de rede das unidades Rodobras",
+  "type": "module",
+  "scripts": {
+    "seed": "node --env-file=.env scripts/seed.mjs",
+    "dev": "npx --yes serve -l 5173 ."
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2"
+  },
+  "engines": { "node": ">=20" }
+}
