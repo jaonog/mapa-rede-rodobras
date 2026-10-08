@@ -13,7 +13,8 @@
  */
 (function () {
   const cfg = window.MAPA_CONFIG || {};
-  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  const baseUrl = (cfg.supabaseUrl || "").trim().replace(/\/(rest|auth|storage)\/v1.*$/, "").replace(/\/+$/, "");
+  const sb = window.supabase.createClient(baseUrl, cfg.supabaseAnonKey);
   const BUCKET = "mapa";
   const URL_TTL = 60 * 60 * 24; // 24 h
 
@@ -44,7 +45,10 @@
     for (const d of data || []) if (d.signedUrl) urls.set(d.path, { url: d.signedUrl, exp: now + URL_TTL * 1000 });
   }
   const pathsOf = (t, rows) => t === "plantas" ? rows.map((r) => r.arquivo)
-    : t === "pontos" ? rows.flatMap((r) => (r.fotos || []).map((f) => f.id)) : [];
+    : t === "pontos" ? rows.flatMap((r) => [
+        ...(r.fotos || []),
+        ...(r.equipamentos || []).flatMap((e) => [...(e.fotos || []), ...(e.itens || []).flatMap((x) => x.fotos || [])]),
+      ].map((f) => f.id)) : [];
   const TRANSP = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
   // --- Consultas com tempo real ------------------------------------------

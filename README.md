@@ -1,116 +1,89 @@
 # Mapa de Rede Rodobras
 
-Mapa interativo da infraestrutura de rede das unidades Rodobras. Cada unidade tem as suas plantas baixas. Sobre elas ficam marcados os pontos de rede (racks, switches, concentradores, APs), com fotos e o inventário de equipamentos, incluindo os itens dentro de cada rack.
-
-**Stack:** HTML/CSS/JS puro · [Leaflet 1.9.4](https://leafletjs.com) (planta como imagem, `CRS.Simple`) · [Supabase](https://supabase.com) (Postgres, Auth, Storage e Realtime) · GitHub Pages.
+Mapa interativo da infraestrutura de rede das unidades Rodobras. Sobre a planta baixa de cada unidade ficam marcados racks, switches, concentradores, APs e pontos de rede, com fotos, IPs e inventário dos equipamentos.
 
 ## Funcionalidades
 
-- Seletor de **unidades** (Balsas, Dourados, Mutum, Sidrolândia, Sinop…) com várias **plantas** por unidade
-- **Pontos** no mapa com pinos por categoria: Rack, Switch, Concentrador, Access Point, Ponto de rede
-- **Racks com itens** ordenados por posição (U): modelo, IP, portas/VLAN e observações
-- **Fotos** por ponto (reduzidas para no máx. 2200 px antes do envio)
-- Busca por nome, IP, modelo ou posição U
-- Edição em tempo real entre usuários, login por e-mail e papéis (leitor, editor, admin)
-- Tema claro/escuro e layout para celular
+- Unidades (Balsas, Dourados, Mutum, Sidrolândia, Sinop) com várias plantas cada
+- Pontos no mapa por categoria: Rack, Switch, Concentrador, Access Point, Ponto de rede
+- Racks com itens ordenados por posição U, que podem ser reordenados arrastando
+- Dados do equipamento: modelo, IP, portas, VLAN, MAC, nº de série, patrimônio, instalação, garantia
+- Fotos por ponto, rack, equipamento e item de rack
+- Atalho para abrir ou copiar o IP do equipamento
+- Busca e filtros de pendências: sem foto, sem IP, sem equipamentos, garantia vencendo
+- Login com papéis (leitor, editor, admin) e edição em tempo real
+
+## Tecnologias
+
+| Camada | Tecnologia |
+|---|---|
+| Front-end | HTML, CSS e JavaScript puro, sem build |
+| Mapa | Leaflet 1.9 (planta como imagem, `CRS.Simple`) |
+| Arrastar e soltar | SortableJS |
+| Back-end atual | Supabase: PostgreSQL, Auth, Storage e Realtime |
+| Hospedagem | Arquivos estáticos (GitHub Pages, Cloudflare Pages, IIS ou Nginx) |
 
 ## Estrutura
 
 ```
 index.html            página (login + app)
 css/styles.css        estilos
-js/config.js          URL e anon key do Supabase  ← editar
-js/store.js           camada de dados (Supabase → interface do app)
 js/app.js             interface: mapa, lista, ficha, edição
-supabase/schema.sql   tabelas, RLS, bucket e realtime
-scripts/seed.mjs      carga inicial (unidades, plantas de Balsas, pontos)
-seed/                 dados e imagens da carga inicial
-.github/workflows/    deploy no GitHub Pages
+js/store.js           camada de dados (único ponto de contato com o back-end)
+js/config.js          URL e chave pública do back-end
+supabase/schema.sql   tabelas, permissões (RLS), bucket de fotos
+scripts/              seed.mjs (carga inicial), diagnostico.mjs (teste de login)
+seed/                 dados e plantas iniciais de Balsas
 ```
 
-### Modelo de dados
+## Modelo de dados
 
 ```
 unidades (id, nome, ordem)
-plantas  (id, unidade_id → unidades, nome, arquivo, largura, altura, ordem)
-pontos   (id, planta_id → plantas, titulo, categoria, local, descricao, x, y,
+plantas  (id, unidade_id, nome, arquivo, largura, altura, ordem)
+pontos   (id, planta_id, titulo, categoria, local, descricao, x, y,
           equipamentos jsonb, fotos jsonb, atualizado_em, atualizado_por)
-perfis   (user_id → auth.users, email, papel: leitor | editor | admin)
+perfis   (user_id, email, papel)
 ```
 
-`equipamentos` é uma lista. Um item comum tem `{nome, tipo, modelo, ip, portas, obs}`. Um rack tem `{tipo: "Rack", nome, modelo, altura, obs, itens: [{u, nome, tipo, modelo, ip, portas, obs}]}`.
+`equipamentos` guarda os racks e seus itens, cada um com seus campos e fotos. As imagens ficam num armazenamento de arquivos, e o banco guarda só o caminho delas.
 
-## Instalação
-
-### 1. Supabase
-
-1. Crie um projeto em <https://supabase.com> (o plano gratuito atende).
-2. Em **SQL Editor**, cole e rode todo o arquivo `supabase/schema.sql`.
-3. Em **Authentication › Providers**, mantenha **Email** habilitado. Em **Authentication › Sign In / Providers**, desative "Allow new users to sign up" para que só entre quem você convidar.
-4. Em **Authentication › Users › Add user**, crie o seu usuário (e-mail e senha).
-
-### 2. Carga inicial (opcional)
-
-Envia as 4 plantas de Balsas e os pontos já cadastrados.
+## Executar
 
 ```bash
-cp .env.example .env   # preencha SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e ADMIN_EMAIL
 npm install
-npm run seed
+cp .env.example .env      # só para o script de carga
+npm run seed              # opcional: carrega Balsas
+npm run dev               # http://localhost:5173
 ```
 
-`ADMIN_EMAIL` promove o usuário criado no passo 1.4 a admin. Para fazer isso à mão:
+A configuração do Supabase está em `js/config.js` (chave pública). A chave secreta fica apenas no `.env`, que está fora do git.
 
-```sql
-update perfis set papel = 'admin' where email = 'voce@rodobras.com.br';
-```
+## Migração para banco interno
 
-> A **service_role key** só existe no `.env`, que fica fora do git. Ela nunca vai para o navegador.
+O app foi separado para que a troca do Supabase afete **apenas `js/store.js`**. O restante do código chama só estas operações:
 
-### 3. Front-end
+| Operação | Uso |
+|---|---|
+| `collection(t).onSnapshot(cb)` | lista unidades, plantas e pontos e avisa quando mudam |
+| `doc("t/id").set / update / delete` | grava registros |
+| `assets.upload / delete`, `url(id)` | envia, apaga e exibe imagens |
+| `auth.entrar / sair / sessao / papel` | login e papel do usuário |
 
-Edite `js/config.js` com a **Project URL** e a **anon key** (Supabase › Project Settings › API) e rode localmente:
+**Arquitetura interna sugerida**
 
-```bash
-npm run dev   # http://localhost:5173
-```
+| Item | Proposta |
+|---|---|
+| Banco | PostgreSQL interno, reaproveitando `supabase/schema.sql` sem as partes de `auth` e `storage` |
+| API | Serviço leve (Node/Express ou PostgREST) com as rotas acima |
+| Fotos e plantas | Pasta no servidor ou MinIO, com os mesmos caminhos de arquivo |
+| Login | Active Directory via LDAP, mapeando grupos do AD para leitor, editor e admin |
+| Tempo real | WebSocket ou SSE. Alternativa simples: recarregar os dados a cada 30 s |
+| Hospedagem | Servidor da rede interna (IIS ou Nginx) servindo o front e a API |
 
-### 4. Publicação
+**Passos**
 
-- **GitHub Pages:** em *Settings › Pages › Source*, escolha **GitHub Actions**. O workflow publica a cada push na `main`. Em repositório **privado**, o Pages exige plano pago.
-- **Alternativas gratuitas com repositório privado:** Cloudflare Pages, Netlify ou Vercel. Basta apontar para a raiz do repositório, sem comando de build.
-- **Rede interna:** os arquivos são estáticos. Qualquer IIS, Nginx ou Apache serve.
-
-Depois de publicar, adicione a URL do site em **Supabase › Authentication › URL Configuration › Site URL**.
-
-## Papéis e permissões
-
-| Papel  | Ver mapa | Editar pontos, plantas, unidades | Enviar fotos e plantas |
-|--------|:-------:|:-------------------------------:|:---------------------:|
-| leitor | ✓ | | |
-| editor | ✓ | ✓ | ✓ |
-| admin  | ✓ | ✓ | ✓ |
-
-Todo usuário novo entra como **leitor**. Para promover:
-
-```sql
-update perfis set papel = 'editor' where email = 'tecnico@rodobras.com.br';
-```
-
-A segurança fica no banco (Row Level Security): mesmo quem alterar o JavaScript não consegue gravar sem o papel certo. O bucket `mapa` é privado e as imagens são servidas por URLs assinadas válidas por 24 h.
-
-## Uso
-
-1. Escolha a unidade no canto superior esquerdo.
-2. **Nova planta** envia a imagem da planta baixa (PNG, JPG ou WebP).
-3. **Novo ponto** cria um pino onde você clicar na planta. **Mover pinos** permite arrastar os pinos.
-4. Na ficha do ponto: **Editar ponto** para cadastrar racks (**+ Rack**), itens dentro do rack (**+ Item no rack**) e equipamentos soltos (**+ Equipamento**).
-5. A engrenagem ao lado das abas renomeia a planta, move para outra unidade ou exclui.
-
-## Próximos passos
-
-- Exibir quem fez a última alteração (`atualizado_por` já é gravado)
-- Fotos por rack e por equipamento
-- Exportar o inventário em CSV
-- Ligações e uplinks entre pontos (topologia sobre a planta)
-- Integração com o GLPI
+1. Subir o PostgreSQL e criar as tabelas.
+2. Exportar os dados e as imagens do Supabase e importar no servidor interno.
+3. Criar a API e reescrever `js/store.js` mantendo as mesmas funções.
+4. Trocar a URL em `js/config.js` e publicar.

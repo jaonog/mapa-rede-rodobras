@@ -3,13 +3,34 @@ const CATS = {
   rack:{nome:"Rack",cod:"RK"}, switch:{nome:"Switch",cod:"SW"}, concentrador:{nome:"Concentrador",cod:"CB"},
   ap:{nome:"Access Point",cod:"AP"}, ponto:{nome:"Ponto de rede",cod:"PT"}
 };
+const FOTO_TIPOS=["Geral","Frente","Traseira","Etiquetas","Patch panel","Cabeamento","Placa / nº de série"];
+/* campos extras: [chave, rótulo, tipo de exibição] */
+const EXTRAS=[["serie","Nº de série"],["patrimonio","Patrimônio"],["mac","MAC","mono"],["vlan","VLAN","mono"],["instalacao","Instalação","date"],["garantia","Garantia até","date"]];
+const EXTRAS_RACK=EXTRAS.filter(x=>["patrimonio","instalacao"].includes(x[0]));
+const SEM_IP=["Rack","Patch panel","Nobreak","Ponto de rede","Outro"];
+const precisaIP=t=>!SEM_IP.includes(t||"");
+const fmtData=d=>{if(!d)return"";const [y,m,dd]=String(d).split("-");return dd?`${dd}/${m}/${y}`:d};
+function diasAte(d){if(!d)return null;const t=new Date(d+"T00:00:00");if(isNaN(t))return null;const h=new Date();h.setHours(0,0,0,0);return Math.round((t-h)/864e5)}
+function garantiaHtml(d){const n=diasAte(d);if(n===null)return esc(fmtData(d));
+  const tag=n<0?`<span class="gar gar-venc">vencida</span>`:n<=60?`<span class="gar gar-prox">vence em ${n} ${n===1?"dia":"dias"}</span>`:"";
+  return `<span class="mono">${esc(fmtData(d))}</span> ${tag}`}
+function linhasExtras(e,lista){return lista.map(([k,l,t])=>[l,e[k],t==="date"?(k==="garantia"?"garantia":"data"):t||""])}
+const pathStr=a=>a.join("."), pathArr=s=>s===""||s==null?[]:String(s).split(".").map(Number);
+function alvoDe(p,path){if(!path.length)return p;const e=p.equipamentos?.[path[0]];return path.length===1?e:e?.itens?.[path[1]]}
+function todasFotos(p){return [...(p.fotos||[]),...allEq(p).flatMap(e=>e.fotos||[])]}
+function thumbs(fotos,path,{rotulo="+ Foto"}={}){
+  fotos=fotos||[]; const pode=S.assets&&S.canWrite;
+  if(!fotos.length&&!pode) return "";
+  const ps=pathStr(path);
+  return `<div class="thumbs">${fotos.map((f,i)=>`<button type="button" class="th" data-fp="${ps}|${i}" aria-label="Abrir foto: ${esc(f.legenda||"")}"><img loading="lazy" src="${blob(f.id)}" alt=""><span>${esc(f.legenda||"")}</span></button>`).join("")}${pode?`<button type="button" class="th add" data-addfoto="${ps}">${fotos.length?rotulo:rotulo.replace("<br>"," ")}</button>`:""}</div>`;
+}
 const EQ_TIPOS = ["Rack","Switch","Switch PoE","Access Point","Concentrador","Servidor","Storage","NVR/DVR","Patch panel","Nobreak","Ponto de rede","Computador","Impressora","Outro"];
 const catColor = c => `var(--c-${CATS[c]?c:"ponto"})`;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const blob = id => Store.url(id);
 
-const S = { unidades:[], unidadeId:null, plantas:[], pontos:[], plantaId:null, selId:null, editing:false, draft:null,
+const S = { f:{cats:new Set(),pend:""}, unidades:[], unidadeId:null, plantas:[], pontos:[], plantaId:null, selId:null, editing:false, draft:null,
   canWrite:false, assets:null, db:null, addMode:false, moveMode:false, q:"", collapsed:new Set() };
 
 /* ---------- Mapa ---------- */
@@ -80,16 +101,27 @@ function drawPlanta(fit){
   if(fit) map.fitBounds(b,{padding:[70,30]});
   drawPins();
 }
+/* Ícones dos pinos pequenos (AP e ponto de rede) */
+const ICO={
+  ap:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4.5 11.5a10.5 10.5 0 0 1 15 0"/><path d="M8.2 15.2a5.3 5.3 0 0 1 7.6 0"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>`,
+  ponto:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11h-4v3H8v-3H4z"/><path d="M9 8.5v2.5M12 8.5v2.5M15 8.5v2.5"/></svg>`
+};
+const PEQ={ap:{tam:24,forma:"pin-ap"},ponto:{tam:20,forma:"pin-pt"}};
+/* conteúdo do selo/pino: ícone para AP e ponto, sigla para os demais */
+const marca=c=>ICO[c]||esc((CATS[c]||CATS.ponto).cod);
 function pinIcon(p){
-  const sel=p.id===S.selId;
+  const sel=p.id===S.selId, cor=catColor(p.categoria), peq=PEQ[p.categoria];
+  if(peq) return L.divIcon({className:"pin-wrap pin-peq",iconSize:[peq.tam,peq.tam],iconAnchor:[peq.tam/2,peq.tam/2],
+    html:`<div class="${peq.forma}${sel?" sel":""}" style="--cor:${cor}">${ICO[p.categoria]}</div><div class="pin-label">${esc(p.titulo)}</div>`});
   return L.divIcon({className:"pin-wrap",iconSize:[30,30],iconAnchor:[4,30],
-    html:`<div class="pin${sel?" sel":""}" style="background:${catColor(p.categoria)}"><b>${esc((CATS[p.categoria]||CATS.ponto).cod)}</b></div><div class="pin-label">${esc(p.titulo)}</div>`});
+    html:`<div class="pin${sel?" sel":""}" style="background:${cor}"><b>${marca(p.categoria)}</b></div><div class="pin-label">${esc(p.titulo)}</div>`});
 }
 function drawPins(){
   Object.values(markers).forEach(m=>map.removeLayer(m)); markers={};
   const pl=planta(S.plantaId); if(!pl) return;
   S.pontos.filter(p=>p.plantaId===pl.id).forEach(p=>{
-    const m=L.marker(toLL(p,pl),{icon:pinIcon(p),draggable:S.moveMode&&S.canWrite,keyboard:true,title:p.titulo,zIndexOffset:p.id===S.selId?1000:0}).addTo(map);
+    const ok=passaFiltro(p)||p.id===S.selId;
+    const m=L.marker(toLL(p,pl),{icon:pinIcon(p),draggable:S.moveMode&&S.canWrite,keyboard:true,title:p.titulo,opacity:ok?1:.22,zIndexOffset:p.id===S.selId?1000:ok?0:-500}).addTo(map);
     m.on("click",()=>select(p.id,false));
     m.on("dragend",async e=>{
       const xy=fromLL(e.target.getLatLng(),pl);
@@ -109,10 +141,36 @@ map.on("click",async e=>{
   if(ok){S.selId=ref.id;S.editing=true;S.draft=structuredClone({id:ref.id,...doc});renderDrawer();renderList();}
 });
 
+/* ---------- Filtros ---------- */
+const PEND={
+  semfoto:{nome:"Sem foto",teste:p=>!todasFotos(p).length,motivo:()=>"Nenhuma foto cadastrada"},
+  semip:{nome:"Equipamento sem IP",teste:p=>allEq(p).some(e=>precisaIP(e.tipo)&&!String(e.ip||"").trim()),
+    motivo:p=>"Sem IP: "+allEq(p).filter(e=>precisaIP(e.tipo)&&!String(e.ip||"").trim()).map(e=>e.nome||e.tipo).join(", ")},
+  semequip:{nome:"Sem equipamentos",teste:p=>!(p.equipamentos||[]).length,motivo:()=>"Nenhum equipamento cadastrado"},
+  garantia:{nome:"Garantia vencida ou a vencer",teste:p=>allEq(p).some(e=>{const n=diasAte(e.garantia);return n!==null&&n<=60}),
+    motivo:p=>allEq(p).filter(e=>{const n=diasAte(e.garantia);return n!==null&&n<=60}).map(e=>{const n=diasAte(e.garantia);return `${e.nome||e.tipo}: ${n<0?"vencida":"vence em "+n+"d"}`}).join(", ")}
+};
+try{const sv=JSON.parse(localStorage.getItem("filtros")||"null");if(sv){S.f.cats=new Set(sv.cats||[]);S.f.pend=PEND[sv.pend]?sv.pend:""}}catch(e){}
+const filtroAtivo=()=>S.f.cats.size>0||!!S.f.pend;
+const passaCat=p=>!S.f.cats.size||S.f.cats.has(p.categoria);
+const passaFiltro=p=>passaCat(p)&&(!S.f.pend||PEND[S.f.pend].teste(p));
+function salvarFiltros(){try{localStorage.setItem("filtros",JSON.stringify({cats:[...S.f.cats],pend:S.f.pend}))}catch(e){}}
+function renderFiltros(){
+  const el=$("#filtros"); if(!el) return;
+  const base=pontosU().filter(passaCat);
+  el.innerHTML=`<div class="fchips">${Object.entries(CATS).map(([k,c])=>`<button type="button" class="fchip${S.f.cats.has(k)?" on":""}" data-cat="${k}" aria-pressed="${S.f.cats.has(k)}"><i class="lg-${k}" style="--cor:${catColor(k)}"></i>${k==="ponto"?"Pontos":k==="ap"?"APs":c.nome}</button>`).join("")}</div>
+    <div class="frow"><select class="inp" id="fPend" aria-label="Pendências"><option value="">Todos os pontos</option>${Object.entries(PEND).map(([k,v])=>`<option value="${k}"${S.f.pend===k?" selected":""}>${v.nome} (${base.filter(v.teste).length})</option>`).join("")}</select>
+    ${filtroAtivo()?`<button type="button" class="btn sm ghost" id="fLimpar">Limpar</button>`:""}</div>`;
+  el.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{const k=b.dataset.cat;S.f.cats.has(k)?S.f.cats.delete(k):S.f.cats.add(k);aplicarFiltros()});
+  $("#fPend").onchange=e=>{S.f.pend=e.target.value;aplicarFiltros()};
+  $("#fLimpar")&&($("#fLimpar").onclick=()=>{S.f.cats.clear();S.f.pend="";aplicarFiltros()});
+}
+function aplicarFiltros(){salvarFiltros();renderFiltros();renderList();drawPins()}
+
 /* ---------- Lista ---------- */
 function matches(p){
   if(!S.q) return true;
-  const hay=[p.titulo,p.local,p.descricao,...allEq(p).flatMap(e=>[e.nome,e.tipo,e.modelo,e.ip,e.obs,e.u])].join(" ").toLowerCase();
+  const hay=[p.titulo,p.local,p.descricao,...allEq(p).flatMap(e=>[e.nome,e.tipo,e.modelo,e.ip,e.obs,e.u,e.serie,e.patrimonio,e.mac,e.vlan])].join(" ").toLowerCase();
   return S.q.split(/\s+/).every(t=>hay.includes(t));
 }
 function renderTabs(){
@@ -127,18 +185,21 @@ function renderList(){
   if(!plantasU().length){el.innerHTML=`<div class="empty">${esc(unidade(S.unidadeId)?.nome||"Esta unidade")} ainda não tem plantas. Envie uma em “Nova planta” e depois marque os racks, switches e pontos sobre ela.</div>`;return}
   let html="", total=0;
   plantasU().forEach(pl=>{
-    const items=S.pontos.filter(p=>p.plantaId===pl.id&&matches(p)).sort((a,b)=>a.titulo.localeCompare(b.titulo,"pt-BR"));
+    const items=S.pontos.filter(p=>p.plantaId===pl.id&&matches(p)&&passaFiltro(p)).sort((a,b)=>a.titulo.localeCompare(b.titulo,"pt-BR"));
     total+=items.length;
-    if(S.q&&!items.length) return;
-    const open=!S.collapsed.has(pl.id)||S.q;
+    const busca=S.q||filtroAtivo();
+    if(busca&&!items.length) return;
+    const open=!S.collapsed.has(pl.id)||busca;
     html+=`<button class="group-h${pl.id===S.plantaId?" on":""}" data-g="${esc(pl.id)}" aria-expanded="${!!open}"><span>${esc(pl.nome)}</span><em>${items.length} ${items.length===1?"ponto":"pontos"}</em></button>`;
     if(open) html+=items.map(p=>`<button class="item${p.id===S.selId?" sel":""}" data-id="${esc(p.id)}">
-      <span class="badge" style="background:${catColor(p.categoria)}">${esc((CATS[p.categoria]||CATS.ponto).cod)}</span>
-      <div><div class="t">${esc(p.titulo)}</div><div class="d">${esc(resumo(p))}</div></div></button>`).join("")
+      <span class="badge" style="background:${catColor(p.categoria)}">${marca(p.categoria)}</span>
+      <div><div class="t">${esc(p.titulo)}</div><div class="d${S.f.pend?" pend":""}">${esc(S.f.pend?PEND[S.f.pend].motivo(p):resumo(p))}</div></div></button>`).join("")
       || (open?`<div class="empty" style="padding:4px 16px 8px">Nenhum ponto nesta planta.</div>`:"");
   });
-  if(S.q&&!total) html=`<div class="empty">Nada encontrado para “${esc(S.q)}”.</div>`;
+  if((S.q||filtroAtivo())&&!total) html=`<div class="empty">${S.q?`Nada encontrado para “${esc(S.q)}”`:"Nenhum ponto com esses filtros"}${filtroAtivo()?` <button type="button" class="btn sm" id="fLimpar2">Limpar filtros</button>`:""}</div>`;
   el.innerHTML=html;
+  $("#fLimpar2")&&($("#fLimpar2").onclick=()=>{S.f.cats.clear();S.f.pend="";aplicarFiltros()});
+  renderFiltros();
   el.querySelectorAll(".item").forEach(b=>b.onclick=()=>select(b.dataset.id,true));
   el.querySelectorAll(".group-h").forEach(b=>b.onclick=()=>{
     const id=b.dataset.g; if(id!==S.plantaId){goPlanta(id,true);S.collapsed.delete(id)} else {S.collapsed.has(id)?S.collapsed.delete(id):S.collapsed.add(id)}
@@ -150,7 +211,7 @@ function resumo(p){
   const eq=(p.equipamentos||[]).map(e=>(e.nome||e.tipo)+(e.itens?.length?` (${e.itens.length} itens)`:"")).filter(Boolean);
   return [p.local,eq.length?eq.join(", "):""].filter(Boolean).join(" — ") || p.descricao || "Sem equipamentos cadastrados";
 }
-$("#legend").innerHTML=Object.entries(CATS).map(([k,c])=>`<span><i style="background:${catColor(k)}"></i>${c.nome}</span>`).join("");
+$("#legend").innerHTML=Object.entries(CATS).map(([k,c])=>`<span><i class="lg-${k}" style="--cor:${catColor(k)}"></i>${c.nome}</span>`).join("");
 $("#q").addEventListener("input",e=>{S.q=e.target.value.trim().toLowerCase();renderList()});
 $("#sideToggle").onclick=()=>{const s=$("#side");s.classList.toggle("collapsed");$("#sideToggle").setAttribute("aria-expanded",!s.classList.contains("collapsed"))};
 
@@ -181,12 +242,12 @@ function renderDrawer(){
   const cat=CATS[p.categoria]||CATS.ponto;
   const fotos=p.fotos||[];
   d.innerHTML=`
-    <div class="dh"><span class="badge" style="background:${catColor(p.categoria)}">${cat.cod}</span>
+    <div class="dh"><span class="badge" style="background:${catColor(p.categoria)}">${marca(p.categoria)}</span>
       <div><h2>${esc(p.titulo)}</h2><div class="sub">${esc(cat.nome)}${p.local?" · "+esc(p.local):""}${pl?" · "+esc(pl.nome):""}</div></div>
       <button class="btn ghost sm" id="dClose" aria-label="Fechar">✕</button></div>
     <div class="db">
       <div class="sec"><div class="sec-h"><h3>Fotos · ${fotos.length}</h3></div>
-        ${fotos.length||S.assets?`<div class="photos">${fotos.map((f,i)=>`<button class="photo" data-i="${i}" aria-label="Abrir foto ${i+1}"><img loading="lazy" src="${blob(f.id)}" alt="${esc(f.legenda||p.titulo)}"></button>`).join("")}
+        ${fotos.length||S.assets?`<div class="photos">${fotos.map((f,i)=>`<button class="photo" data-i="${i}" aria-label="Abrir foto ${i+1}"><img loading="lazy" src="${blob(f.id)}" alt="${esc(f.legenda||p.titulo)}">${f.legenda?`<span class="cap-th">${esc(f.legenda)}</span>`:""}</button>`).join("")}
           ${S.assets&&S.canWrite?`<button class="photo add" id="addPhoto">+ Adicionar<br>foto</button>`:""}</div>`
           :`<div class="nophoto">Nenhuma foto deste ponto.</div>`}
       </div>
@@ -199,24 +260,96 @@ function renderDrawer(){
     ${S.canWrite?`<div class="df"><button class="btn primary" id="dEdit">Editar ponto</button><button class="btn" id="dFocus">Centralizar no mapa</button></div>`
       :`<div class="ro">Somente leitura. Peça acesso de edição ao dono para alterar.</div>`}`;
   $("#dClose").onclick=closeDrawer;
-  d.querySelectorAll(".photo[data-i]").forEach(b=>b.onclick=()=>lightbox(p,+b.dataset.i));
-  $("#addPhoto")&&($("#addPhoto").onclick=()=>$("#filePhoto").click());
+  d.querySelectorAll(".photo[data-i]").forEach(b=>b.onclick=()=>abrirFoto(p.id,[],+b.dataset.i));
+  $("#addPhoto")&&($("#addPhoto").onclick=()=>fotoModal(p.id,[]));
+  d.querySelectorAll("[data-fp]").forEach(b=>b.onclick=e=>{e.preventDefault();const [ps,i]=b.dataset.fp.split("|");abrirFoto(p.id,pathArr(ps),+i)});
+  d.querySelectorAll("[data-addfoto]").forEach(b=>b.onclick=e=>{e.preventDefault();fotoModal(p.id,pathArr(b.dataset.addfoto))});
   $("#dEdit")&&($("#dEdit").onclick=()=>{S.editing=true;S.draft=structuredClone(p);renderDrawer()});
+  if(S.canWrite){
+    const rks=[...d.querySelectorAll(".rk[data-r]")];
+    rks.forEach(el=>sortable(el,{group:"rack-"+p.id,draggable:".ru",onEnd:async ev=>{
+      if(ev.from===ev.to&&ev.oldIndex===ev.newIndex) return;
+      const equip=reordenarRacks(structuredClone(p.equipamentos),rks,"r");
+      await write(()=>S.db.doc("pontos/"+p.id).update({equipamentos:equip,atualizadoEm:new Date().toISOString()}),"Ordem do rack salva");
+      renderDrawer();
+    }}));
+  }
   $("#dFocus")&&($("#dFocus").onclick=()=>pl&&map.flyTo(toLL(p,pl),1,{duration:.6}));
 }
+const CAM=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
+const GRIP=`<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.4"/><circle cx="7.5" cy="2.5" r="1.4"/><circle cx="2.5" cy="7" r="1.4"/><circle cx="7.5" cy="7" r="1.4"/><circle cx="2.5" cy="11.5" r="1.4"/><circle cx="7.5" cy="11.5" r="1.4"/></svg>`;
+/* Reordena itens de rack a partir da ordem no DOM (data-key="rack:item").
+   Se a ordem mudar e todos os itens do rack tiverem U numérico, redistribui as posições U de cima para baixo. */
+function reordenarRacks(equip,containers,attr){
+  const orig=equip.map(e=>e.itens?[...e.itens]:null);
+  containers.forEach(c=>{
+    const r=+c.dataset[attr]; if(!isRack(equip[r])) return;
+    const novos=[...c.querySelectorAll(":scope>[data-key]")].map(el=>{const [a,b]=el.dataset.key.split(":").map(Number);return orig[a][b]});
+    const antes=orig[r]||[];
+    const us=antes.map(x=>parseFloat(String(x.u).replace(/^u/i,""))).filter(n=>!isNaN(n));
+    if(us.length===antes.length&&novos.length===antes.length&&novos.every(x=>antes.includes(x))){
+      us.sort((a,b)=>b-a); novos.forEach((x,k)=>x.u=String(us[k]));
+    }
+    equip[r]={...equip[r],itens:novos};
+  });
+  return equip;
+}
+function sortable(el,opts){ if(!window.Sortable||!el) return null; return Sortable.create(el,{animation:160,handle:".grip",ghostClass:"drag-ghost",chosenClass:"drag-chosen",forceFallback:false,fallbackTolerance:4,...opts}); }
 const isRack=e=>(e?.tipo||"")==="Rack";
-function kv(rows){rows=rows.filter(r=>r[1]);return rows.length?`<dl class="kv">${rows.map(r=>`<dt>${r[0]}</dt><dd class="${r[2]||""}">${esc(r[1])}</dd>`).join("")}</dl>`:""}
-function eqCard(e){
+function kv(rows){rows=rows.filter(r=>r[1]);return rows.length?`<dl class="kv">${rows.map(r=>`<dt>${r[0]}</dt><dd class="${r[2]==="ip"||r[2]==="data"?"mono":r[2]==="garantia"?"":r[2]||""}">${r[2]==="ip"?ipHtml(r[1]):r[2]==="garantia"?garantiaHtml(r[1]):r[2]==="data"?esc(fmtData(r[1])):esc(r[1])}</dd>`).join("")}</dl>`:""}
+/* ---------- Acesso rápido ao IP ---------- */
+const hostDe=ip=>String(ip||"").trim().replace(/^[a-z]+:\/\//i,"").replace(/\/.*$/,"");
+const ipValido=ip=>/^[a-z0-9][a-z0-9.-]*(:\d{1,5})?$/i.test(hostDe(ip));
+function ipHtml(ip){
+  if(!ip) return "";
+  if(!ipValido(ip)) return esc(ip);
+  const url=/^[a-z]+:\/\//i.test(ip.trim())?ip.trim():"http://"+hostDe(ip);
+  return `<a class="ipl mono" href="${esc(url)}" target="_blank" rel="noopener" data-ip="${esc(ip.trim())}" title="Abrir ${esc(hostDe(ip))}">${esc(ip)}</a>`;
+}
+const ipPop=document.createElement("div"); ipPop.className="ip-pop"; ipPop.hidden=true; ipPop.setAttribute("role","menu"); document.body.appendChild(ipPop);
+let ipT=null, ipAlvo=null;
+const semHover=matchMedia("(hover: none)");
+function mostrarIp(el){
+  clearTimeout(ipT); if(ipAlvo===el&&!ipPop.hidden) return; ipAlvo=el;
+  const h=hostDe(el.dataset.ip), base=h.replace(/:\d+$/,"");
+  ipPop.innerHTML=`<div class="ip-pop-h mono">${esc(h)}</div>
+    <a role="menuitem" href="http://${esc(h)}" target="_blank" rel="noopener">Abrir no navegador <em>http</em></a>
+    <a role="menuitem" href="https://${esc(h)}" target="_blank" rel="noopener">Abrir no navegador <em>https</em></a>
+    <button type="button" role="menuitem" data-copy="${esc(base)}">Copiar IP</button>`;
+  ipPop.querySelector("[data-copy]").onclick=async e=>{
+    const v=e.currentTarget.dataset.copy;
+    try{await navigator.clipboard.writeText(v);toast("IP copiado: "+v)}catch(_){toast("Não foi possível copiar. Selecione o IP e use Ctrl+C.")}
+    esconderIp(true);
+  };
+  ipPop.hidden=false;
+  const r=el.getBoundingClientRect(), w=ipPop.offsetWidth, hh=ipPop.offsetHeight;
+  let x=Math.min(Math.max(8,r.left), innerWidth-w-8), y=r.bottom+6;
+  if(y+hh>innerHeight-8) y=r.top-hh-6;
+  ipPop.style.left=x+"px"; ipPop.style.top=y+"px";
+}
+function esconderIp(ja){clearTimeout(ipT); const f=()=>{ipPop.hidden=true;ipAlvo=null}; ja?f():ipT=setTimeout(f,220)}
+document.addEventListener("mouseover",e=>{const el=e.target.closest?.(".ipl"); if(el&&!semHover.matches) mostrarIp(el); else if(e.target.closest?.(".ip-pop")) clearTimeout(ipT)});
+document.addEventListener("mouseout",e=>{if(e.target.closest?.(".ipl,.ip-pop")&&!e.relatedTarget?.closest?.(".ipl,.ip-pop")) esconderIp()});
+document.addEventListener("focusin",e=>{const el=e.target.closest?.(".ipl"); if(el) mostrarIp(el); else if(!e.target.closest?.(".ip-pop")) esconderIp(true)});
+document.addEventListener("click",e=>{
+  const el=e.target.closest?.(".ipl");
+  if(el&&semHover.matches&&(ipPop.hidden||ipAlvo!==el)){e.preventDefault();mostrarIp(el);return}
+  if(!el&&!e.target.closest?.(".ip-pop")) esconderIp(true);
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!ipPop.hidden){const a=ipAlvo;esconderIp(true);a?.focus()}});
+document.addEventListener("scroll",()=>esconderIp(true),true);
+function eqCard(e,r){
   if(isRack(e)){
-    const it=[...(e.itens||[])].sort((a,b)=>(parseFloat(b.u)||-1)-(parseFloat(a.u)||-1));
+    const it=e.itens||[]; const drag=!!S.canWrite;
     return `<details class="eq rack" open><summary class="eq-t"><span class="chip" style="background:${eqColor("Rack")}">Rack</span><span class="rn">${esc(e.nome||"Rack")}</span><em>${it.length} ${it.length===1?"item":"itens"}</em></summary>
-      ${kv([["Modelo",e.modelo],["Altura",e.altura,"mono"],["Obs.",e.obs]])}
-      <div class="rk">${it.map(x=>`<details class="ru"><summary><span class="u mono">${x.u?esc(/^u/i.test(x.u)?x.u:"U"+x.u):"—"}</span><span class="dot" style="background:${eqColor(x.tipo)}"></span><span class="rn">${esc(x.nome||x.tipo||"Item")}</span><span class="ip mono">${esc(x.ip||"")}</span></summary>
-        ${kv([["Tipo",x.tipo],["Modelo",x.modelo],["IP",x.ip,"mono"],["Portas",x.portas,"mono"],["Obs.",x.obs]])}</details>`).join("")
-        ||`<div class="rk-empty">Nenhum item dentro deste rack.</div>`}</div></details>`;
+      ${kv([["Modelo",e.modelo],["Altura",e.altura,"mono"],...linhasExtras(e,EXTRAS_RACK),["Obs.",e.obs]])}
+      ${thumbs(e.fotos,[r],{rotulo:"+ Foto do rack"})}
+      <div class="rk" data-r="${r}">${it.map((x,j)=>`<details class="ru" data-key="${r}:${j}"><summary>${drag?`<span class="grip" title="Arraste para reordenar" aria-hidden="true">${GRIP}</span>`:""}<span class="u mono">${x.u?esc(/^u/i.test(x.u)?x.u:"U"+x.u):"—"}</span><span class="dot" style="background:${eqColor(x.tipo)}"></span><span class="rn">${esc(x.nome||x.tipo||"Item")}</span>${x.fotos?.length?`<span class="nf" title="${x.fotos.length} foto(s)">${CAM}${x.fotos.length}</span>`:""}<span class="ip">${ipHtml(x.ip)}</span></summary>
+        ${kv([["Tipo",x.tipo],["Modelo",x.modelo],["IP",x.ip,"ip"],["Portas",x.portas,"mono"],...linhasExtras(x,EXTRAS),["Obs.",x.obs]])}${thumbs(x.fotos,[r,j])}</details>`).join("")
+        ||`<div class="rk-empty">Nenhum item dentro deste rack.${drag?" Arraste um item para cá.":""}</div>`}</div></details>`;
   }
   return `<div class="eq"><div class="eq-t"><span class="chip" style="background:${eqColor(e.tipo)}">${esc(e.tipo||"Item")}</span><span class="rn">${esc(e.nome||"")}</span></div>
-    ${kv([["Modelo",e.modelo],["IP",e.ip,"mono"],["Portas",e.portas,"mono"],["Obs.",e.obs]])}</div>`;
+    ${kv([["Modelo",e.modelo],["IP",e.ip,"ip"],["Portas",e.portas,"mono"],...linhasExtras(e,EXTRAS),["Obs.",e.obs]])}${thumbs(e.fotos,[r])}</div>`;
 }
 function eqColor(t){t=(t||"").toLowerCase();
   if(t.includes("rack")||t.includes("servidor")||t.includes("storage")||t.includes("nvr")) return "var(--c-rack)";
@@ -224,6 +357,12 @@ function eqColor(t){t=(t||"").toLowerCase();
   if(t.includes("concentrador")) return "var(--c-concentrador)";
   if(t.includes("access")) return "var(--c-ap)";
   return "var(--c-ponto)";
+}
+function maisForm(e,lista,pre){
+  const cheio=lista.some(([k])=>e[k]);
+  return `<details class="mais"${cheio?" open":""}><summary>Mais detalhes <em>${lista.map(x=>x[1].toLowerCase()).join(", ")}</em></summary><div class="mais-g">
+    ${lista.map(([k,l,t])=>`<label><span>${l}</span><input class="inp${t==="mono"?" mono":""}" data-k="${k}" id="${pre}${k}" ${t==="date"?'type="date"':""} value="${esc(e[k])}" ${k==="mac"?'placeholder="AA:BB:CC:DD:EE:FF"':""}></label>`).join("")}
+  </div></details>`;
 }
 function eqForm(e,i){
   const opt=v=>EQ_TIPOS.map(t=>`<option${v===t?" selected":""}>${t}</option>`).join("");
@@ -236,8 +375,11 @@ function eqForm(e,i){
       :`<input class="inp mono" data-k="ip" id="eq${i}ip" value="${esc(e.ip)}" placeholder="IP">`}
     ${rack?"":`<input class="inp mono" data-k="portas" id="eq${i}portas" value="${esc(e.portas)}" placeholder="Portas / VLAN">`}
     <input class="inp full" data-k="obs" id="eq${i}obs" value="${esc(e.obs)}" placeholder="Observação">
+    ${maisForm(e,rack?EXTRAS_RACK:EXTRAS,"eq"+i)}
     ${rack?`<div class="full itens"><div class="itens-h">Itens dentro do rack</div>
-      ${(e.itens||[]).map((x,j)=>`<div class="itf" data-j="${j}">
+      <div class="itf-list" data-i="${i}">${(e.itens||[]).map((x,j,arr)=>`<div class="itf" data-j="${j}" data-key="${i}:${j}">
+        <div class="itf-bar"><span class="grip" title="Arraste para reordenar ou mover para outro rack">${GRIP}</span><span class="itf-n">Item ${j+1}</span>
+          <button type="button" class="btn sm ghost" data-mv="${i}:${j}:-1" ${j===0?"disabled":""} aria-label="Subir item">▲</button><button type="button" class="btn sm ghost" data-mv="${i}:${j}:1" ${j===arr.length-1?"disabled":""} aria-label="Descer item">▼</button></div>
         <input class="inp mono" data-k="u" id="eq${i}it${j}u" value="${esc(x.u)}" placeholder="U" title="Posição no rack (U)">
         <input class="inp" data-k="nome" id="eq${i}it${j}nome" value="${esc(x.nome)}" placeholder="Nome (ex.: Switch Core)">
         <select class="inp" data-k="tipo" id="eq${i}it${j}tipo">${opt(x.tipo)}</select>
@@ -245,8 +387,9 @@ function eqForm(e,i){
         <input class="inp mono" data-k="ip" id="eq${i}it${j}ip" value="${esc(x.ip)}" placeholder="IP">
         <input class="inp mono" data-k="portas" id="eq${i}it${j}portas" value="${esc(x.portas)}" placeholder="Portas / VLAN">
         <input class="inp w2" data-k="obs" id="eq${i}it${j}obs" value="${esc(x.obs)}" placeholder="Observação">
+        ${maisForm(x,EXTRAS,"eq"+i+"it"+j)}
         <button class="btn sm ghost danger" data-rmitem="${i}:${j}" aria-label="Remover item">Remover</button>
-      </div>`).join("")}
+      </div>`).join("")}</div>
       <button class="btn sm" data-additem="${i}">+ Item no rack</button></div>`:""}
     <button class="btn sm ghost danger rm" data-rm="${i}">Remover ${rack?"rack":"equipamento"}</button>
   </div>`;
@@ -268,28 +411,39 @@ function renderEdit(d,pl){
     </div>
     <div class="df"><button class="btn primary" id="eSave">Salvar</button><button class="btn" id="eCancel">Cancelar</button></div>`;
   const sync=()=>{p.titulo=$("#eTitulo").value;p.categoria=$("#eCat").value;p.local=$("#eLocal").value;p.descricao=$("#eDesc").value;
-    d.querySelectorAll(".eqf").forEach(r=>{const e=p.equipamentos[+r.dataset.i];r.querySelectorAll(":scope>[data-k]").forEach(i=>e[i.dataset.k]=i.value);
+    d.querySelectorAll(".eqf").forEach(r=>{const e=p.equipamentos[+r.dataset.i];r.querySelectorAll("[data-k]").forEach(i=>{if(!i.closest(".itf"))e[i.dataset.k]=i.value});
       r.querySelectorAll(".itf").forEach(q=>{const x=e.itens[+q.dataset.j];q.querySelectorAll("[data-k]").forEach(i=>x[i.dataset.k]=i.value)})})};
   $("#eAddRack").onclick=()=>{sync();p.equipamentos=[...(p.equipamentos||[]),{nome:"",tipo:"Rack",modelo:"",altura:"",obs:"",itens:[]}];renderDrawer()};
   $("#eAddEq").onclick=()=>{sync();p.equipamentos=[...(p.equipamentos||[]),{nome:"",tipo:"Switch",modelo:"",ip:"",portas:"",obs:""}];renderDrawer()};
   d.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{sync();p.equipamentos.splice(+b.dataset.rm,1);renderDrawer()});
   d.querySelectorAll("[data-additem]").forEach(b=>b.onclick=()=>{sync();const e=p.equipamentos[+b.dataset.additem];e.itens=[...(e.itens||[]),{nome:"",tipo:"Switch",u:"",modelo:"",ip:"",portas:"",obs:""}];renderDrawer();
-    setTimeout(()=>{const r=d.querySelector(`.eqf[data-i="${b.dataset.additem}"] .itf:last-child input`);r&&(r.focus(),r.scrollIntoView({block:"center"}))},0)});
+    setTimeout(()=>{const r=d.querySelector(`.eqf[data-i="${b.dataset.additem}"] .itf:last-of-type input`);r&&(r.focus(),r.scrollIntoView({block:"center"}))},0)});
+  d.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{sync();const [i,j,dir]=b.dataset.mv.split(":").map(Number);const it=p.equipamentos[i].itens;const k=j+dir;
+    if(k<0||k>=it.length) return; const lists=[...d.querySelectorAll(".itf-list")]; const row=lists.find(l=>+l.dataset.i===i).children;
+    dir<0?row[k].before(row[j]):row[k].after(row[j]); p.equipamentos=reordenarRacks(p.equipamentos,lists,"i"); renderDrawer();
+    setTimeout(()=>d.querySelector(`[data-mv="${i}:${k}:${dir}"]`)?.focus(),0)});
+  { const lists=[...d.querySelectorAll(".itf-list")];
+    lists.forEach(el=>sortable(el,{group:"rackedit",draggable:".itf",onStart:()=>sync(),onEnd:ev=>{
+      if(ev.from===ev.to&&ev.oldIndex===ev.newIndex) return;
+      p.equipamentos=reordenarRacks(p.equipamentos,lists,"i"); renderDrawer();
+    }})); }
   d.querySelectorAll("[data-rmitem]").forEach(b=>b.onclick=()=>{sync();const [i,j]=b.dataset.rmitem.split(":").map(Number);p.equipamentos[i].itens.splice(j,1);renderDrawer()});
   d.querySelectorAll(".eqf>select[data-k=tipo]").forEach(s=>s.onchange=()=>{sync();const e=p.equipamentos[+s.closest(".eqf").dataset.i];if(isRack(e)&&!e.itens)e.itens=[];renderDrawer()});
   d.querySelectorAll("[data-rmf]").forEach(b=>b.onclick=()=>{sync();p._rmFotos=[...(p._rmFotos||[]),p.fotos[+b.dataset.rmf].id];p.fotos.splice(+b.dataset.rmf,1);renderDrawer()});
   $("#eCancel").onclick=()=>{S.editing=false;S.draft=null;renderDrawer()};
-  $("#eDel").onclick=()=>confirmBox("Excluir este ponto?",`“${p.titulo}” e as fotos dele serão removidos para todos.`,"Excluir",async()=>{
+  $("#eDel").onclick=()=>confirmBox("Excluir este ponto?",`“${p.titulo}” e todas as fotos dele (inclusive dos racks e equipamentos) serão removidos para todos.`,"Excluir",async()=>{
     const orig=S.pontos.find(x=>x.id===p.id);
     if(await write(()=>S.db.doc("pontos/"+p.id).delete(),"Ponto excluído")){
-      for(const f of orig?.fotos||[]) try{await S.assets?.delete(f.id)}catch(e){}
+      for(const f of orig?todasFotos(orig):[]) try{await S.assets?.delete(f.id)}catch(e){}
       closeDrawer();
     }});
   $("#eSave").onclick=async()=>{
     sync();
     const {id,_rmFotos,...body}=p; body.titulo=body.titulo.trim()||"Sem nome"; body.atualizadoEm=new Date().toISOString();
+    const orig=S.pontos.find(x=>x.id===id); const ficam=new Set(todasFotos(body).map(f=>f.id));
+    const sairam=(orig?todasFotos(orig):[]).map(f=>f.id).filter(x=>!ficam.has(x));
     if(await write(()=>S.db.doc("pontos/"+id).set(body),"Ponto salvo")){
-      for(const f of _rmFotos||[]) try{await S.assets?.delete(f)}catch(e){}
+      for(const f of sairam) try{await S.assets?.delete(f)}catch(e){}
       S.editing=false;S.draft=null;renderDrawer();
     }
   };
@@ -305,27 +459,67 @@ async function shrink(file){
   c.getContext("2d").drawImage(img,0,0,c.width,c.height);
   return await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
 }
+/* envio de fotos para o ponto, um rack/equipamento ou um item de rack */
+let fotoDestino=null;
+function fotoModal(pid,path){
+  if(!S.assets) return;
+  const p=S.pontos.find(x=>x.id===pid); const alvo=p&&alvoDe(p,path); if(!alvo) return;
+  const nome=path.length?(alvo.nome||alvo.tipo||"equipamento"):p.titulo;
+  const sug=!path.length?"Geral":isRack(alvo)?"Frente":"Etiquetas";
+  const m=document.createElement("div");m.className="modal";
+  m.innerHTML=`<form><h3>Adicionar fotos</h3><p>${esc(nome)}</p>
+    <label class="f"><span>Tipo da foto</span><select class="inp" id="ftTipo">${FOTO_TIPOS.map(t=>`<option${t===sug?" selected":""}>${t}</option>`).join("")}</select></label>
+    <label class="f"><span>Descrição (opcional)</span><input class="inp" id="ftDesc" placeholder="Ex.: portas 1 a 24"></label>
+    <div class="row"><button type="button" class="btn" data-c>Cancelar</button><button class="btn primary">Escolher fotos…</button></div></form>`;
+  m.firstElementChild.style.cssText="background:var(--panel);border-radius:10px;padding:18px;width:min(380px,100%)";
+  m.querySelector("[data-c]").onclick=()=>m.remove();
+  m.querySelector("form").onsubmit=e=>{e.preventDefault();
+    const t=$("#ftTipo").value, ds=$("#ftDesc").value.trim();
+    fotoDestino={pid,path,legenda:ds?`${t} · ${ds}`:t}; m.remove(); $("#filePhoto").click()};
+  document.body.appendChild(m); $("#ftTipo").focus();
+}
 $("#filePhoto").addEventListener("change",async e=>{
-  const files=[...e.target.files]; e.target.value=""; const p=S.pontos.find(x=>x.id===S.selId);
-  if(!files.length||!p||!S.assets) return;
+  const files=[...e.target.files]; e.target.value=""; const dest=fotoDestino; fotoDestino=null;
+  if(!files.length||!dest||!S.assets) return;
   toast(`Enviando ${files.length} foto${files.length>1?"s":""}…`,0);
   const novas=[];
   for(const f of files){
-    try{const b=await shrink(f);const r=await S.assets.upload(b,b.type?undefined:{type:"image/jpeg"});novas.push({id:r.id,legenda:f.name.replace(/\.[^.]+$/,"")})}
+    try{const b=await shrink(f);const r=await S.assets.upload(b,b.type?undefined:{type:"image/jpeg"});novas.push({id:r.id,legenda:dest.legenda})}
     catch(err){toast(assetErr(err));}
   }
   if(!novas.length) return;
-  const atual=S.pontos.find(x=>x.id===p.id)||p;
-  await write(()=>S.db.doc("pontos/"+p.id).update({fotos:[...(atual.fotos||[]),...novas],atualizadoEm:new Date().toISOString()}),"Foto adicionada");
+  await mudarFotos(dest.pid,dest.path,l=>[...l,...novas],novas.length>1?`${novas.length} fotos adicionadas`:"Foto adicionada");
 });
+/* altera a lista de fotos de um alvo (ponto, equipamento ou item) e grava */
+async function mudarFotos(pid,path,fn,msg){
+  const atual=S.pontos.find(x=>x.id===pid); if(!atual) return false;
+  const quando=new Date().toISOString();
+  if(!path.length) return write(()=>S.db.doc("pontos/"+pid).update({fotos:fn([...(atual.fotos||[])]),atualizadoEm:quando}),msg);
+  const equip=structuredClone(atual.equipamentos||[]); const alvo=alvoDe({equipamentos:equip},path); if(!alvo) return false;
+  alvo.fotos=fn([...(alvo.fotos||[])]);
+  return write(()=>S.db.doc("pontos/"+pid).update({equipamentos:equip,atualizadoEm:quando}),msg);
+}
+function abrirFoto(pid,path,i){
+  const p=S.pontos.find(x=>x.id===pid); const alvo=p&&alvoDe(p,path); const fotos=alvo?.fotos||[];
+  const titulo=path.length?(alvo.nome||alvo.tipo||""):p.titulo;
+  lightbox(fotos,i,{titulo,onDelete:S.canWrite&&S.assets?async k=>{
+    const f=fotos[k]; if(await mudarFotos(pid,path,l=>l.filter(x=>x.id!==f.id),"Foto excluída")){try{await S.assets.delete(f.id)}catch(e){}}
+  }:null});
+}
 function assetErr(e){return ({too_large:"Arquivo grande demais (máx. 20 MB).",unsupported_type:"Formato não suportado. Use JPG, PNG ou WebP.",quota_or_state:"Espaço de armazenamento esgotado.",rate_limited:"Muitos envios seguidos. Aguarde um instante."})[e?.code]||"Não foi possível enviar o arquivo."}
-function lightbox(p,i){
-  const f=p.fotos||[]; if(!f.length) return;
+function lightbox(f,i,{titulo="",onDelete=null}={}){
+  if(!f.length) return;
   const lb=document.createElement("div"); lb.className="lb"; lb.tabIndex=-1;
-  const show=()=>{lb.innerHTML=`<button class="btn close" aria-label="Fechar">✕ Fechar</button><div><img src="${blob(f[i].id)}" alt=""><div class="cap">${esc(f[i].legenda||"")} · ${i+1}/${f.length}</div></div>`;
-    lb.querySelector(".close").onclick=()=>lb.remove()};
+  let conf=false;
+  const show=()=>{lb.innerHTML=`<div class="lb-bar"><span>${esc(titulo)}</span>${onDelete?`<button class="btn sm danger" data-del>${conf?"Confirmar exclusão":"Excluir foto"}</button>`:""}<button class="btn sm close" aria-label="Fechar">✕ Fechar</button></div>
+      <div class="lb-img">${f.length>1?`<button class="lb-nav" data-n="-1" aria-label="Anterior">‹</button>`:""}<img src="${blob(f[i].id)}" alt="">${f.length>1?`<button class="lb-nav" data-n="1" aria-label="Próxima">›</button>`:""}</div>
+      <div class="cap">${esc(f[i].legenda||"")} · ${i+1}/${f.length}</div>`;
+    lb.querySelector(".close").onclick=()=>lb.remove();
+    lb.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{i=(i+ +b.dataset.n+f.length)%f.length;conf=false;show()});
+    const del=lb.querySelector("[data-del]"); if(del) del.onclick=async()=>{ if(!conf){conf=true;show();return} lb.remove(); await onDelete(i) };
+  };
   show(); lb.onclick=e=>{if(e.target===lb)lb.remove()};
-  lb.onkeydown=e=>{if(e.key==="Escape")lb.remove();if(e.key==="ArrowRight"){i=(i+1)%f.length;show()}if(e.key==="ArrowLeft"){i=(i-1+f.length)%f.length;show()}};
+  lb.onkeydown=e=>{if(e.key==="Escape")lb.remove();if(e.key==="ArrowRight"){i=(i+1)%f.length;conf=false;show()}if(e.key==="ArrowLeft"){i=(i-1+f.length)%f.length;conf=false;show()}};
   document.body.appendChild(lb); lb.focus();
 }
 
