@@ -48,16 +48,23 @@ perfis   (user_id, email, papel)
 
 `equipamentos` guarda os racks e seus itens, cada um com seus campos e fotos. As imagens ficam num armazenamento de arquivos, e o banco guarda só o caminho delas.
 
-## Executar
+## Executar na própria máquina
+
+**Pré-requisitos:** [Node.js 20+](https://nodejs.org) e Git.
 
 ```bash
+git clone https://github.com/<usuario>/mapa-rede-rodobras.git
+cd mapa-rede-rodobras
 npm install
-cp .env.example .env      # só para o script de carga
-npm run seed              # opcional: carrega Balsas
-npm run dev               # http://localhost:5173
+npm run dev
 ```
 
-A configuração do Supabase está em `js/config.js` (chave pública). A chave secreta fica apenas no `.env`, que está fora do git.
+Abra `http://localhost:5173` e entre com um usuário cadastrado no Supabase. Peça acesso ao administrador.
+
+- **`js/config.js`:** precisa ter a URL do projeto e a chave **anon** (pública).
+- **Carga inicial, só na primeira instalação:** copie `.env.example` para `.env`, preencha com a chave **service_role** e rode `npm run seed`. O `.env` nunca vai para o git.
+- **Não consegue entrar?** Rode `npm run diagnostico`, que verifica o usuário, o papel e as chaves.
+- **Não abra o `index.html` com duplo clique:** a página precisa ser servida pelo `npm run dev` ou por um servidor web.
 
 ## Migração para banco interno
 
